@@ -10,9 +10,13 @@ from openapi_server.models.transformer_info import TransformerInfo  # noqa: E501
 from openapi_server.models.transformer_query import TransformerQuery  # noqa: E501
 from openapi_server import util
 
+from openapi_server.controllers.ctrp_transformer import CTRPCompoundProducer
 from openapi_server.controllers.ctrp_transformer import CTRPTransformer
 
-transformer = CTRPTransformer()
+transformer = {
+    'compound': CTRPCompoundProducer(),
+    'corr': CTRPTransformer()
+}
 
 def service_transform_post(service, body, cache=None):  # noqa: E501
     """Transform a list of genes or compounds
@@ -30,7 +34,10 @@ def service_transform_post(service, body, cache=None):  # noqa: E501
     """
     if connexion.request.is_json:
         transformer_query = TransformerQuery.from_dict(connexion.request.get_json())  # noqa: E501
-    return transformer.transform(transformer_query)
+    result = transformer[service].transform(transformer_query)
+    if isinstance(result, list):
+        return [e.to_dict() if hasattr(e, 'to_dict') else e for e in result]
+    return result
 
 
 def service_transformer_info_get(service, cache=None):  # noqa: E501
@@ -45,4 +52,7 @@ def service_transformer_info_get(service, cache=None):  # noqa: E501
 
     :rtype: Union[TransformerInfo, Tuple[TransformerInfo, int], Tuple[TransformerInfo, int, Dict[str, str]]
     """
-    return transformer.info
+    result = transformer[service].transformer_info(cache)
+    if hasattr(result, 'to_dict'):
+        return result.to_dict()
+    return result

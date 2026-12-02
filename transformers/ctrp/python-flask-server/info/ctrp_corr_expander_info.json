@@ -1,0 +1,81 @@
+{
+    "name": "CTRP compound-list expander",
+    "label": "CTRP",
+    "infores": "infores:ctrp",
+    "description": "Compound-list expander based on CTRP (http://portals.broadinstitute.org/ctrp/).",
+    "version": "2.6.0",
+    "function": "expander",
+    "knowledge_map": {
+        "input_class": "compound",
+        "output_class": "compound",
+        "nodes": {
+            "SmallMolecule": {
+                "id_prefixes": ["CID", "inchikey"],
+                "count": -1,
+                "attributes": []
+            }
+        },
+        "edges": [
+            {
+                "subject": "SmallMolecule",
+                "predicate": "biolink:correlated_with",
+                "inverse_predicate": "biolink:correlated_with",
+                "object": "SmallMolecule",
+                "source": "CTRP",
+                "knowledge_level": "statistical_association",
+                "agent_type": "computational_model",
+                "attributes": [
+                    {
+                        "attribute_type_id": "biolink:primary_knowledge_source",
+                        "source": "MolePro"
+                    },
+                    {
+                        "attribute_type_id": "Correlation",
+                        "source": "CTRP",
+                        "names": ["correlation"]
+                    },
+                    {
+                        "attribute_type_id": "biolink:p_value",
+                        "source": "CTRP",
+                        "names": ["FDR"]
+                    },
+                    {
+                        "attribute_type_id": "biolink:publications",
+                        "source": "CTRP",
+                        "names": ["reference"]
+                    }
+                ]
+            }
+        ]
+    },
+    "properties": {
+        "source_url": "http://portals.broadinstitute.org/ctrp/",
+        "terms_of_service": "https://ocg.cancer.gov/programs/ctd2/ctd2-publication-guidelines",
+        "method": "correlation",
+        "source_version": "v2.0",
+        "source_date": "2015-12-16"
+    },
+    "parameters": [
+        {
+            "default": "0.05",
+            "name": "maximum FDR",
+            "type": "double",
+            "allowed_range": [0, 0.5],
+            "suggested_values": "<0.01",
+            "description": "Maximum false discovery rate (FDR) threshold"
+        },
+        {
+            "default": "pan-cancer (all lines)",
+            "name": "disease context",
+            "type": "string",
+            "allowed_values": ["pan-cancer (all lines)"],
+            "description": "Disease context for the correlation analysis"
+        },
+        {
+            "default": "0",
+            "name": "maximum number",
+            "type": "int",
+            "description": "Maximum number of correlated compounds to return (0 = no limit)"
+        }
+    ]
+}
