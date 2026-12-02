@@ -1,29 +1,60 @@
 import sqlite3
 
-from transformers.transformer import Transformer
-from openapi_server.models.element import Element
+from transformers.transformer import Transformer, Producer
 
-from openapi_server.models.names import Names
-from openapi_server.models.attribute import Attribute
-from openapi_server.models.connection import Connection
+
+class CTRPCompoundProducer(Producer):
+
+    variables = ['compound']
+
+    def __init__(self):
+        super().__init__(self.variables, definition_file='info/ctrp_compound_producer_info.json')
+
+    def find_names(self, name):
+        if self.has_prefix('pubchem', name):
+            results = find_compound_by_cid(name)
+        elif self.has_prefix('inchikey', name):
+            results = find_compound_by_inchi_key(name)
+        else:
+            results = find_compound_by_name(name)
+        return [self.add_prefix('pubchem', str(row['PUBCHEM_CID'])) for row in results if row['PUBCHEM_CID'] is not None]
+
+    def create_element(self, pubchem_cid):
+        results = find_compound_by_cid(pubchem_cid)
+        if len(results) == 0:
+            return None
+        compound = results[0]
+        return self.Element(
+            id=self.add_prefix('pubchem', str(compound['PUBCHEM_CID'])),
+            biolink_class=self.biolink_class(self.OUTPUT_CLASS),
+            identifiers={
+                "pubchem": self.add_prefix('pubchem', str(compound['PUBCHEM_CID'])),
+                "smiles": compound['SMILES'],
+                "inchi": compound['INCHI'],
+                "inchikey": compound['INCHI_KEY'],
+            },
+            names_synonyms=[self.Names(
+                name=compound['COMPOUND_NAME'],
+                synonyms=[compound['BROAD_CPD_ID']]
+            )]
+        )
 
 
 class CTRPTransformer(Transformer):
 
-    variables = ['maximum FDR','disease context','limit']
+    variables = ['maximum FDR', 'disease context', 'limit']
 
     def __init__(self):
-        super().__init__(self.variables, definition_file='ctrp_transformer_info.json')
-        self.info.knowledge_map.nodes['ChemicalSubstance'].count = get_compound_count()
-
+        super().__init__(self.variables, definition_file='info/ctrp_corr_expander_info.json')
+        self.info.knowledge_map.nodes['SmallMolecule'].count = get_compound_count()
 
     def expand(self, collection, controls):
         fdr_threshold = float(controls['maximum FDR'])
         context = find_context(controls['disease context'])
         limit = controls['limit'] - 1
         if context is None:
-            msg = "unknown disease context '"+controls['disease context']+"'"
-            return ({ "status": 400, "title": "Bad Request", "detail": msg, "type": "about:blank" }, 400 )
+            msg = "unknown disease context '" + controls['disease context'] + "'"
+            return ({"status": 400, "title": "Bad Request", "detail": msg, "type": "about:blank"}, 400)
         cpd_list = []
         compounds = {}
         cpd_id_map = {}
@@ -54,7 +85,6 @@ class CTRPTransformer(Transformer):
 
         return cpd_list
 
-
     def find_compound(self, identifiers):
         if 'pubchem' in identifiers and identifiers['pubchem'] is not None:
             return find_compound_by_cid(identifiers['pubchem'])
@@ -62,69 +92,59 @@ class CTRPTransformer(Transformer):
             return find_compound_by_inchi_key(identifiers['inchikey'])
         return []
 
-
     def get_compound(self, cpd_id):
         compound = get_compound(cpd_id)[0]
-        element = Element(
-                id = compound['PUBCHEM_CID'],
-                biolink_class='ChemicalSubstance',
-                identifiers = {
-                    "pubchem": compound['PUBCHEM_CID'],
-                    "smiles": compound['SMILES'],
-                    "inchi": compound['INCHI'],
-                    "inchikey": compound['INCHI_KEY'],
-                },
-                names_synonyms = [Names(
-                    name=compound['COMPOUND_NAME'], 
-                    synonyms = [compound['BROAD_CPD_ID']], 
-                    source = self.info.label)],
-                attributes = [],
-                connections=[],
-                source = self.info.name
-            )
-        return element
-
+        return self.Element(
+            id=self.add_prefix('pubchem', str(compound['PUBCHEM_CID'])),
+            biolink_class=self.biolink_class(self.OUTPUT_CLASS),
+            identifiers={
+                "pubchem": self.add_prefix('pubchem', str(compound['PUBCHEM_CID'])),
+                "smiles": compound['SMILES'],
+                "inchi": compound['INCHI'],
+                "inchikey": compound['INCHI_KEY'],
+            },
+            names_synonyms=[self.Names(
+                name=compound['COMPOUND_NAME'],
+                synonyms=[compound['BROAD_CPD_ID']]
+            )]
+        )
 
     def create_connection(self, source_element_id, hit):
-        connection = Connection(
-            source_element_id = source_element_id,
-            type = self.info.knowledge_map.predicates[0].predicate,
-            relation=self.info.knowledge_map.predicates[0].predicate,
-            source=self.info.label,
-            provided_by = self.info.name,
-            attributes = []
+        connection = self.Connection(
+            source_element_id=source_element_id,
+            predicate=self.PREDICATE,
+            inv_predicate=self.INVERSE_PREDICATE
         )
-        self.add_attribute(connection, 'correlation', hit['CORRELATION_VALUE'])
-        self.add_attribute(connection, 'z-score', hit['FISHER_Z'])
-        self.add_attribute(connection, 'FDR', hit['FDR'])
-        self.add_attribute(connection, 'sample size', hit['N_SAMPLES'])
-        self.add_reference(connection,'26656090')
-        self.add_reference(connection,'26482930')
-        self.add_reference(connection,'23993102')
+        connection.attributes.append(self.Attribute(
+            name='biolink:knowledge_level',
+            value=self.KNOWLEDGE_LEVEL,
+            type='biolink:knowledge_level'
+        ))
+        connection.attributes.append(self.Attribute(
+            name='biolink:agent_type',
+            value=self.AGENT_TYPE,
+            type='biolink:agent_type'
+        ))
+        primary_ks = self.Attribute(
+            name='biolink:primary_knowledge_source',
+            value='infores:ctrp',
+            type='biolink:primary_knowledge_source',
+            value_type='biolink:InformationResource'
+        )
+        primary_ks.attribute_source = 'infores:molepro'
+        connection.attributes.append(primary_ks)
+        connection.attributes.append(self.Attribute('correlation', hit['CORRELATION_VALUE']))
+        connection.attributes.append(self.Attribute('z-score', hit['FISHER_Z']))
+        connection.attributes.append(self.Attribute('FDR', hit['FDR']))
+        connection.attributes.append(self.Attribute('sample size', hit['N_SAMPLES']))
+        for pmid in ['26656090', '26482930', '23993102']:
+            connection.attributes.append(self.Attribute(
+                name='reference',
+                value='PMID:' + pmid,
+                type='biolink:publications',
+                url='https://pubmed.ncbi.nlm.nih.gov/' + pmid
+            ))
         return connection
-
-
-    def add_attribute(self, connection, name, value):
-        attribute = Attribute(
-            name = name, 
-            value = str(value),
-            type = name, 
-            source = self.info.label,
-            provided_by = self.info.name
-        )
-        connection.attributes.append(attribute)
-
-
-    def add_reference(self, connection, pmid):
-        attribute = Attribute(
-            name = 'reference', 
-            value = 'PMID:'+(pmid),
-            type = 'reference', 
-            source = self.info.label,
-            url = 'https://pubmed.ncbi.nlm.nih.gov/'+str(pmid),
-            provided_by = self.info.name
-        )
-        connection.attributes.append(attribute)
 
 connection = sqlite3.connect("data/CTRP.sqlite", check_same_thread=False)
 connection.row_factory = sqlite3.Row
@@ -160,6 +180,18 @@ def find_compound_by_inchi_key(inchi_key):
     """
     cur = connection.cursor()
     cur.execute(query,(inchi_key,))
+    return cur.fetchall()
+
+
+def find_compound_by_name(name):
+    query = """
+        SELECT CPD_ID, COMPOUND_NAME, BROAD_CPD_ID, PUBCHEM_CID, SMILES, INCHI, INCHI_KEY
+        FROM COMPOUND
+        WHERE COMPOUND_NAME = ? COLLATE NOCASE
+           OR BROAD_CPD_ID = ?
+    """
+    cur = connection.cursor()
+    cur.execute(query, (name, name))
     return cur.fetchall()
 
 

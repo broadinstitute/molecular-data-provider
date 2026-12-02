@@ -45,7 +45,9 @@ coverage.xml
 *,cover
 .hypothesis/
 venv/
+.venv/
 .python-version
+.pytest_cache
 
 # Translations
 *.mo
@@ -63,5 +65,5 @@ target/
 #Ipython Notebook
 .ipynb_checkpoints
 
-#data files
-CTRP.sqlite
+#data folder
+data

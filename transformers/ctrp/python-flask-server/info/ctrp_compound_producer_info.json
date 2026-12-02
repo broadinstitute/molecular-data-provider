@@ -1,0 +1,34 @@
+{
+    "name": "CTRP compound-list producer",
+    "label": "CTRP",
+    "infores": "infores:ctrp",
+    "description": "Compound-list producer based on CTRP (http://portals.broadinstitute.org/ctrp/).",
+    "version": "2.6.0",
+    "function": "producer",
+    "knowledge_map": {
+        "input_class": "none",
+        "output_class": "compound",
+        "nodes": {
+            "SmallMolecule": {
+                "id_prefixes": ["CID", "inchikey"]
+            }
+        },
+        "edges": []
+    },
+    "properties": {
+        "source_url": "http://portals.broadinstitute.org/ctrp/",
+        "terms_of_service": "https://ocg.cancer.gov/programs/ctd2/ctd2-publication-guidelines",
+        "source_version": "v2.0",
+        "source_date": "2015-12-16"
+    },
+    "parameters": [
+        {
+            "name": "compound",
+            "type": "string",
+            "required": true,
+            "multivalued": true,
+            "example": "bortezomib",
+            "description": "Name or identifier of the compound to search for"
+        }
+    ]
+}
