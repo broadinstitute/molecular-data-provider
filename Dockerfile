@@ -3,12 +3,12 @@ FROM python:3.13-alpine AS packaging-image
 RUN mkdir -p /usr/src/base
 COPY util/python/transformers-2.5 /usr/src/base
 WORKDIR /usr/src/base
-RUN pip install -U pip setuptools
-RUN python setup.py bdist_wheel
+RUN pip install -U pip build
+RUN python -m build --wheel
 RUN mkdir -p /usr/src/ctrp
 COPY transformers/ctrp/python-flask-server /usr/src/ctrp
 WORKDIR /usr/src/ctrp
-RUN python setup.py bdist_wheel
+RUN python -m build --wheel
 
 #stage for installing transformers on server
 FROM python:3.13-alpine AS runtime-image
